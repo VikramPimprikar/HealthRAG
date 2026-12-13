@@ -1,0 +1,323 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+
+% Items the authors must fill in from their own logs (shown in red). Remove before submission.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\begin{document}
+
+\title{RAGChainMed: Retrieval-Augmented Generation
+with Blockchain for Clinical Decision Support}
+
+\author{
+\begin{tabular}{ccc}
+\textbf{Monil Parekh} & \textbf{Rohit Patil} & \textbf{Vikram Pimprikar} \\
+\textit{Dept. of Computer Engineering} & \textit{Dept. of Computer Engineering} & \textit{Dept. of Computer Engineering} \\
+\textit{Sardar Patel Institute of Technology} & \textit{Sardar Patel Institute of Technology} & \textit{Sardar Patel Institute of Technology} \\
+Mumbai, India & Mumbai, India & Mumbai, India \\[14pt]
+\multicolumn{3}{c}{\textbf{Jyoti Ramteke}} \\
+\multicolumn{3}{c}{\textit{Dept. of Computer Engineering}} \\
+\multicolumn{3}{c}{\textit{Sardar Patel Institute of Technology}} \\
+\multicolumn{3}{c}{Mumbai, India}
+\end{tabular}
+}
+
+\maketitle
+
+\begin{abstract}
+Clinicians struggle to locate the specific fact they need among electronic health records, guidelines and protocols, and the language models that could help are prone to unsupported statements, leave no record of their use and offer no control over who may query them. We present RAGChainMed, a retrieval-augmented generation assistant for cardiovascular decision support that pairs grounded answering with three trust mechanisms: role-based access control for administrators, doctors and nurses; tampering detection for protected evidence using SHA-256 digests compared against trusted baselines; and a hash-chained audit log of system interactions. Structured patient records are rewritten as clinical narratives, split into chunks, embedded and indexed with FAISS, and a Llama 3 model served by Groq answers from the retrieved evidence. We compare a biomedical encoder (PubMedBERT) with a general-purpose sentence encoder (MiniLM) in an otherwise identical pipeline, using retrieval and generation metrics. PubMedBERT raised context precision from 0.100 to 0.125 and context recall from 0.160 to 0.200, but lowered faithfulness (0.152 to 0.100) and answer relevancy (0.675 to 0.417), which coincided with more frequent refusals to answer when the retrieved evidence was judged insufficient. Recomputing the audit chain exposed a deliberately modified block. The results indicate that domain-specific vocabulary alone does not guarantee better end-to-end behavior, and they point to hybrid lexical and dense retrieval for identifier-heavy clinical queries.
+\end{abstract}
+
+\begin{IEEEkeywords}
+retrieval-augmented generation, clinical decision support, biomedical embeddings, access control, tamper-evident audit log, hallucination
+\end{IEEEkeywords}
+
+\section{Introduction}
+Hospitals produce structured electronic health records (EHRs), free-text notes, laboratory reports, institutional protocols and a steady stream of published research. At the point of care, however, a clinician rarely needs a document; the need is for a specific fact, for example which risk factors raise the probability of myocardial infarction in an older diabetic patient with reduced ejection fraction. Keyword and Boolean search match strings rather than meaning, and they cannot represent the relations between clinical concepts on which such a question depends.
+
+Large language models (LLMs) can interpret such questions \cite{singhal}, but they bring two obstacles in medicine. The first is hallucination, meaning fluent statements that are unsupported or wrong \cite{ji}; an invented dose or interaction can harm a patient. Retrieval-augmented generation (RAG) \cite{lewis} mitigates this by conditioning the model on retrieved passages, and it has been studied for medical question answering \cite{xiong,zakka} and for specialty decision support \cite{hu}. The second obstacle is accountability. A stand-alone LLM service records neither who asked what nor which evidence produced an answer, and it does not restrict who may use it. Work on blockchain for health data \cite{azaria,shen} concentrates on storage, sharing and permissions rather than on the evidence behind AI answers. In the works we surveyed, we did not find a system that joins grounded question answering with role-based authorization and cryptographic integrity checks in a single pipeline.
+
+A practical modeling question also arises. Domain-specific encoders such as PubMedBERT \cite{gu} are pre-trained on biomedical text, whereas general sentence encoders such as MiniLM \cite{minilm,sbert} are smaller and are trained explicitly for sentence similarity. Whether the domain-specific choice pays off inside a complete RAG pipeline is rarely measured under controlled conditions.
+
+This paper makes four contributions:
+\begin{enumerate}
+\item \textbf{Architecture.} A layered design that joins heterogeneous clinical sources, semantic retrieval, evidence-conditioned generation, role-based access control and integrity checking (Section~\ref{sec:system}).
+\item \textbf{Controlled encoder comparison.} A comparison of PubMedBERT and MiniLM with every other component held fixed, reported with four retrieval and generation metrics, including the results that favor the general-purpose model (Section~\ref{sec:results}).
+\item \textbf{Trust layer with stated limits.} Evidence tampering detection and a hash-chained audit log, with an explicit account of what each mechanism does and does not guarantee (Section~\ref{sec:integrity}).
+\item \textbf{Lessons for practitioners.} Evidence that dense retrieval alone is weak for identifier-heavy patient queries, and a concrete recommendation for hybrid retrieval.
+\end{enumerate}
+
+\section{Related Work}
+\subsection{Retrieval-Augmented Generation in Medicine}
+RAG \cite{lewis} pairs a retriever with a generator so that answers rest on retrieved passages rather than on parametric memory alone; the approach is surveyed in \cite{gao}. Xiong et al.\ \cite{xiong} benchmark combinations of corpora, retrievers and LLMs for medical question answering, and Zakka et al.\ \cite{zakka} evaluate a retrieval-augmented model on clinical questions with clinician raters. Hu et al.\ \cite{hu} build an agentic graph-RAG system over a verified hepatology knowledge graph with a self-correction loop and report gains over GPT-4, standard RAG and graph RAG. Cao et al.\ \cite{cao} target long-horizon structured EHRs with event- and time-aware hybrid retrieval for clinical prediction. To our reading, these designs focus on answer quality and do not describe access control or tamper-evident records of use. Hallucination can also be measured after generation, for example by atomic-fact scoring \cite{factscore}, which detects unsupported statements but does not prevent them.
+
+\subsection{Embedding Models and Retrieval}
+General sentence encoders such as Sentence-BERT \cite{sbert} and the distilled MiniLM \cite{minilm} map text to fixed-size vectors compared by cosine similarity. PubMedBERT \cite{gu} is pre-trained from scratch on biomedical text with an in-domain vocabulary and improves biomedical NLP benchmarks, but like other masked-language-model encoders it is not trained for sentence similarity. Retrieval-specific biomedical encoders such as MedCPT \cite{medcpt}, trained contrastively on PubMed search logs, address that gap. Dense retrieval \cite{dpr} is often combined with lexical matching such as BM25 \cite{bm25}, which handles exact identifiers that embeddings tend to represent poorly.
+
+\subsection{Integrity and Audit for Health Data}
+MedRec \cite{azaria} applies a blockchain to medical data access and permission management, and MedChain \cite{shen} combines a blockchain, a digest chain and a structured peer-to-peer network for efficient healthcare data sharing. Permissioned platforms such as Hyperledger Fabric \cite{fabric} are a common choice for institutional deployments. Beneath these systems lie hash chains for time-stamping \cite{haber} and secure audit logs that make tampering evident \cite{schneier}. Such work protects storage and sharing; it does not address the evidence that feeds an AI assistant or the record of the answers it gives. RAGChainMed applies the hash-chain principle, in a lightweight single-institution form, inside a RAG pipeline.
+
+\section{System Design}\label{sec:system}
+\subsection{Overview}
+Fig.~\ref{fig:architecture} shows the architecture. An offline path prepares the knowledge base: sources are cleaned, structured records are rewritten as narratives, text is chunked, and chunk embeddings are stored in a FAISS index. An online path serves questions: an authenticated user submits a question through the React interface; the FastAPI backend checks the user's role; the question is embedded with the same encoder as the index; the nearest chunks are retrieved; and a prompt that combines the question and the retrieved context is sent to the language model. A trust layer surrounds both paths. It holds the role definitions, the baseline digests of protected evidence and the hash-chained audit log.
+
+% USE figure* (with asterisk) so it spans across BOTH columns at the top of the page
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth, keepaspectratio]{Archi.png}
+\caption{RAGChainMed architecture. The offline path builds the vector index; the online path answers authenticated questions; the trust layer provides role checks, evidence digests and a hash-chained audit log.}
+\label{fig:architecture}
+\end{figure*}
+% \end{figure}
+% \begin{figure*}[!t]
+% \centering
+% \resizebox{0.97\textwidth}{!}{%
+% \begin{tikzpicture}[
+%  font=\sffamily\footnotesize,
+%  box/.style={draw, rounded corners=2pt, fill=white, minimum height=10mm, text width=23mm, align=center, inner sep=2pt},
+%  sec/.style={box, fill=gray!18},
+%  db/.style={draw, cylinder, shape border rotate=90, aspect=0.25, minimum height=12mm, minimum width=19mm, align=center, fill=gray!12, inner sep=1pt},
+%  arr/.style={-{Stealth[length=2mm]}, thick},
+%  darr/.style={-{Stealth[length=2mm]}, thick, dashed},
+%  grp/.style={draw, rounded corners=3pt, dashed, inner sep=3.2mm}]
+% % offline path
+% \node[box] (src) at (0,6.4) {Clinical sources: EHR tables, notes, guidelines};
+% \node[box] (nar) at (3.5,6.4) {Cleaning and narrative generation};
+% \node[box] (chk) at (7.0,6.4) {Chunking\\(500 characters, 50 overlap)};
+% \node[box] (emb) at (10.5,6.4) {Embedding\\(PubMedBERT or MiniLM)};
+% \node[db]  (idx) at (14.0,6.4) {FAISS\\index};
+% \draw[arr] (src) -- (nar);
+% \draw[arr] (nar) -- (chk);
+% \draw[arr] (chk) -- (emb);
+% \draw[arr] (emb) -- (idx);
+% % online path
+% \node[box] (ui)  at (0,3.2)  {Admin, Doctor or Nurse (React interface)};
+% \node[box] (api) at (3.0,3.2) {FastAPI gateway with role check};
+% \node[box] (qe)  at (6.0,3.2) {Query embedding (same encoder)};
+% \node[box] (ret) at (9.0,3.2) {Top-3 retrieval (exact L2 search)};
+% \node[box] (pb)  at (12.0,3.2) {Prompt assembly: question and context};
+% \node[box] (llm) at (15.0,3.2) {Llama 3 on Groq};
+% \node[box] (ans) at (18.0,3.2) {Answer with sources};
+% \draw[arr] (ui) -- (api);
+% \draw[arr] (api) -- (qe);
+% \draw[arr] (qe) -- (ret);
+% \draw[arr] (ret) -- (pb);
+% \draw[arr] (pb) -- (llm);
+% \draw[arr] (llm) -- (ans);
+% \draw[darr] (idx.south) -- ++(0,-1.45) -| (ret.north);
+% % trust layer
+% \node[sec] (log) at (3.0,0.2) {Hash-chained audit log};
+% \node[sec] (ev)  at (9.0,-2.4) {Evidence store with baseline SHA-256 digests};
+% \node[sec] (ver) at (3.0,-2.4) {Integrity verifier (on demand)};
+% \node[sec] (res) at (-0.5,-2.4) {Verified or potential tampering};
+% \draw[arr] (api.south) -- (log.north);
+% \draw[arr] (ans.south) |- node[pos=0.75, above, font=\scriptsize\itshape] {audit event} (log.east);
+% \draw[arr] (ev) -- (ver);
+% \draw[arr] (ver.north) -- node[right, font=\scriptsize\itshape] {result logged} (log.south);
+% \draw[arr] (ver) -- (res);
+% % group frames
+% \begin{scope}[on background layer]
+% \node[grp, fit=(src)(nar)(chk)(emb)(idx), draw=gray!70, label={[font=\scriptsize\itshape\sffamily, anchor=south west]north west:Offline knowledge preparation}] (g1) {};
+% \node[grp, fit=(ui)(api)(qe)(ret)(pb)(llm)(ans), draw=gray!70, label={[font=\scriptsize\itshape\sffamily, anchor=south west]north west:Online query path}] (g2) {};
+% \node[grp, fit=(log)(ev)(ver)(res), draw=gray!70, label={[font=\scriptsize\itshape\sffamily, anchor=south west]north west:Trust layer}] (g3) {};
+% \end{scope}
+% \end{tikzpicture}}
+% \caption{RAGChainMed architecture. The offline path builds the vector index; the online path answers authenticated questions; the trust layer provides role checks, evidence digests and a hash-chained audit log.}
+% \label{fig:arch}
+% \end{figure*}
+
+\subsection{Knowledge Base Preparation}
+The knowledge base combines narrative versions of structured patient records with cardiovascular guideline and literature text. Structured records (laboratory values, vital signs, symptoms) are rewritten by a template-based narrative generator, for example ``Patient P1001 is a 63-year-old male presenting with typical angina; resting blood pressure is 145 mm Hg, serum cholesterol 233 mg/dL and maximum heart rate 150 beats per minute'' (illustrative). Encoding sentences instead of table cells gives the embedding model text it can compare with a natural-language question. All text is split with LangChain's \texttt{RecursiveCharacterTextSplitter} into chunks of 500 characters with an overlap of 50 characters, which makes it unlikely that a clinical statement is cut at a chunk boundary.
+
+\subsection{Embedding Models}
+\textbf{PubMedBERT (primary).} Each chunk is passed through the PubMedBERT encoder \cite{gu} (checkpoint: \textbf{NeuML/pubmedbert-base-embeddings}). The token states $\mathbf{h}_j$ are averaged over the non-padding tokens $M$ and length-normalized:
+\begin{equation}
+\mathbf{v}=\frac{\bar{\mathbf{h}}}{\lVert\bar{\mathbf{h}}\rVert_2},\qquad
+\bar{\mathbf{h}}=\frac{1}{|M|}\sum_{j\in M}\mathbf{h}_j,\qquad \mathbf{v}\in\mathbb{R}^{768}.
+\label{eq:pool}
+\end{equation}
+\textbf{MiniLM (baseline).} The baseline is \texttt{all-MiniLM-L6-v2}, a six-layer distilled transformer \cite{minilm} trained for sentence similarity \cite{sbert}, with $\mathbf{v}\in\mathbb{R}^{384}$. It is cheaper to run and store, but its vocabulary and training data are not specific to medicine.
+
+\textbf{Consequences of the switch.} A single-precision vector occupies $768\times4=3{,}072$ bytes with PubMedBERT and $384\times4=1{,}536$ bytes with MiniLM, so the index doubles in size for the same number of chunks. Vectors of different dimensions cannot share an index, so one FAISS index is built per model.
+
+\subsection{Retrieval and Grounded Generation}
+All chunk vectors are stored in a FAISS \cite{faiss} flat L2 index, which compares the query with every stored vector exactly; this suffices at the present corpus size, whereas approximate structures would be needed only for much larger corpora. A question $Q$ is embedded with the same encoder as the index, $\mathbf{q}=E(Q)$. For unit-norm vectors,
+\begin{equation}
+\lVert\mathbf{q}-\mathbf{v}_i\rVert_2^{2}=2-2\,\mathbf{q}^{\top}\mathbf{v}_i,
+\label{eq:l2cos}
+\end{equation}
+so ranking by smallest L2 distance gives the same order as ranking by largest cosine similarity. The top $K=3$ chunks are concatenated into a context $C$. The prompt combines the question, the context $C$, and instructions to answer only from $C$, to cite the source of each statement, and to say that information is insufficient when $C$ does not contain the answer. The prompt is sent to Llama 3 \cite{llama3} served by the Groq API for low-latency inference. Because the evidence is part of the conditioning text, the output is steered toward it, which lowers the chance of unsupported statements but cannot eliminate it.
+
+\subsection{Role-Based Access Control}
+Following the RBAC model \cite{rbac}, permissions attach to roles rather than to individual users. The backend resolves the identity and role of each user at login and authorizes every request before retrieval or generation runs. Table~\ref{tab:rbac} lists the three roles. User management and role assignment are exclusive to the Admin, which keeps administrative duties apart from everyday clinical use and applies the principle of least privilege.
+
+\begin{table}[t]
+\caption{Roles and Permitted Actions}
+\label{tab:rbac}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{4.3cm}ccc@{}}
+\toprule
+\textbf{Action} & \textbf{Admin} & \textbf{Doctor} & \textbf{Nurse}\\
+\midrule
+Medical question answering & -- & $\checkmark$ & $\checkmark$\\
+View permitted query history & -- & $\checkmark$ & $\checkmark$\\
+Run evidence-integrity verification & -- & $\checkmark$ & $\checkmark$\\
+Manage users and assign roles & $\checkmark$ & -- & --\\
+Administrative features (knowledge base, audit review) & $\checkmark$ & -- & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Integrity Mechanisms}\label{sec:integrity}
+\textbf{Evidence tampering detection.} When trusted evidence $e$ is registered, its SHA-256 digest \cite{fips} is stored as an integrity baseline. At check time the digest of the current content is recomputed and compared with the baseline (Algorithm~\ref{alg:evid}). The user sees either \emph{Integrity Verified} or \emph{Potential Tampering Detected}.
+
+\begin{algorithm}[t]
+\caption{Evidence registration and verification}
+\label{alg:evid}
+\begin{algorithmic}[1]
+\STATE \textbf{procedure} Register($e$)
+\STATE \hspace{1em} $h_{\mathrm{base}}\leftarrow \mathrm{SHA\text{-}256}(e)$; store $h_{\mathrm{base}}$ in protected baseline storage
+\STATE \textbf{procedure} Verify($e'$)
+\STATE \hspace{1em} $h'\leftarrow \mathrm{SHA\text{-}256}(e')$
+\STATE \hspace{1em} \textbf{if} $h'=h_{\mathrm{base}}$ \textbf{then return} Integrity Verified
+\STATE \hspace{1em} \textbf{else return} Potential Tampering Detected
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Hash-chained audit log.} Each audit event is stored as a block containing an index, a timestamp, event data (description with user and patient identifiers) and the hash of the previous block. The block hash is
+\begin{equation}
+H_i=\mathrm{SHA\text{-}256}\!\left(i\,\Vert\,\tau_i\,\Vert\,d_i\,\Vert\,H_{i-1}\right),
+\label{eq:chain}
+\end{equation}
+where $\tau_i$ is the timestamp, $d_i$ the event data and $H_0$ a fixed genesis value. Because $H_i$ depends on $H_{i-1}$, altering block $j$ changes $H_j$ and breaks the link stored in block $j{+}1$, so recomputation over the chain exposes the edit at block $j$.
+
+\textbf{What these mechanisms do not guarantee.} A digest mismatch shows that content differs from its baseline; it does not show malicious intent, and it does not show that the original content was medically correct. The check is only as trustworthy as the baseline storage: someone able to alter both the evidence and its stored digest would go unnoticed, so baselines require stricter protection than the evidence. The audit log is a single-node hash chain, not a distributed ledger; an adversary able to rewrite the whole chain can recompute every hash. The latest hash should therefore be anchored in a separate trusted location, and a multi-institution permissioned network \cite{fabric} would remove the weakness.
+
+\section{Evaluation Protocol}\label{sec:eval}
+\subsection{Data and Queries}
+The knowledge base contains narrative records derived from the UCI Heart Disease (Cleveland) dataset \cite{detrano, uci} , a de-identified public dataset with 14 clinical attributes per patient, together with cardiovascular guideline and literature text (\textbf{928 source documents and 936 chunks}). The evaluation set contains \textbf{50} clinician-style questions. For each question $q$ the suite stores the ground-truth contexts $C_{gt}$ (the records or passages that contain the required facts) and an expert-verified reference answer $a_{gt}$; the system produces retrieved contexts $C_{ret}$ and a generated answer $a_{gen}$. No real patient data were used.
+
+\subsection{Configurations}
+Two configurations differ only in the encoder: PubMedBERT and MiniLM. Chunking (500/50), retrieval depth ($K = 3$), the generation model (Llama 3 on Groq; \textbf{\texttt{llama-3.1-8b-instant} with temperature = 0.2, max\_tokens = 800, and $\text{top\_p} = 1.0$}) and the prompt are identical, and a separate FAISS index is built for each encoder.
+
+\subsection{Metrics}
+Exact string matching is inadequate for clinical text: ``asymptomatic chest pain'' and ``absence of anginal pain'' differ in wording but agree clinically. We therefore score the retrieval and generation stages separately with four RAGAS-style metrics \cite{ragas}. Let $v_k\in\{0,1\}$ mark whether the chunk at rank $k$ is relevant.
+\begin{align}
+\mathrm{CP}&=\frac{\sum_{k=1}^{K}\mathrm{P@}k\cdot v_k}{\sum_{k=1}^{K}v_k},\quad \mathrm{P@}k=\frac{1}{k}\sum_{i=1}^{k}v_i,\label{eq:cp}\\
+\mathrm{CR}&=\frac{\lvert T(a_{gt})\cap T(C_{ret})\rvert}{\lvert T(a_{gt})\rvert},\label{eq:cr}\\
+\mathrm{Faith}&=\frac{1}{M}\sum_{j=1}^{M}V(s_j,C_{ret}),\label{eq:faith}\\
+\mathrm{AR}&=\frac{1}{n}\sum_{i=1}^{n}\cos\bigl(E'(q),E'(g_i)\bigr).\label{eq:ar}
+\end{align}
+Context precision (CP) in \eqref{eq:cp} rewards ranking relevant evidence near the top. Context recall (CR) in \eqref{eq:cr} is the fraction of the facts $T(a_{gt})$ required by the reference answer that appear among the retrieved facts $T(C_{ret})$. Faithfulness in \eqref{eq:faith} is the fraction of the $M$ claims $s_j$ in $a_{gen}$ that can be inferred from $C_{ret}$, and is our anti-hallucination measure. Answer relevancy (AR) in \eqref{eq:ar} is the mean cosine similarity between the question and $n$ questions $g_i$ regenerated from the answer, so evasive or redundant text scores low. Faithfulness and answer relevancy are model-assisted; their evaluator is \textbf{Groq LLaMA 3.1 8B (temperature = 0.0), evaluator embedding model $E'$ is \texttt{sentence-transformers/all-MiniLM-L6-v2} (384-dim), and $n = 3$ regenerated questions}. We also record the mean end-to-end query latency.
+
+\section{Results and Discussion}\label{sec:results}
+\subsection{Encoder Comparison}
+Table~\ref{tab:res} and Fig.~\ref{fig:bars} report the comparison. Differences are given in absolute points on a 0--1 scale, with the relative change in parentheses.
+
+\begin{table}[t]
+\caption{Encoder Comparison Under an Identical Pipeline}
+\label{tab:res}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Metric} & \textbf{MiniLM} & \textbf{PubMedBERT} & \textbf{Difference}\\
+\midrule
+Context precision & 0.1000 & 0.1250 & $+0.0250$ ($+25\%$)\\
+Context recall & 0.1600 & 0.2000 & $+0.0400$ ($+25\%$)\\
+Faithfulness & 0.1524 & 0.1000 & $-0.0524$ ($-34\%$)\\
+Answer relevancy & 0.6752 & 0.4165 & $-0.2587$ ($-38\%$)\\
+Mean latency (s) & 11.61 & 8.56 & $-3.05$ ($-26\%$)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+ ybar, bar width=8pt, width=\columnwidth, height=5.3cm,
+ symbolic x coords={Context precision, Context recall, Faithfulness, Answer relevancy},
+ xtick=data, x tick label style={font=\scriptsize, text width=1.5cm, align=center},
+ ymin=0, ymax=0.85, ylabel={Score (0 to 1)}, ylabel style={font=\scriptsize},
+ yticklabel style={font=\scriptsize},
+ enlarge x limits=0.14,
+ legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none},
+ nodes near coords, every node near coord/.append style={font=\tiny, /pgf/number format/fixed, /pgf/number format/fixed zerofill, /pgf/number format/precision=3},
+ point meta=y]
+\addplot[fill=gray!35, draw=black] coordinates {(Context precision,0.100) (Context recall,0.160) (Faithfulness,0.1524) (Answer relevancy,0.6752)};
+\addplot[pattern=north east lines, draw=black] coordinates {(Context precision,0.125) (Context recall,0.200) (Faithfulness,0.100) (Answer relevancy,0.4165)};
+\legend{MiniLM, PubMedBERT}
+\end{axis}
+\end{tikzpicture}
+\caption{Retrieval metrics (left two groups) favor PubMedBERT; generation metrics (right two groups) favor MiniLM.}
+\label{fig:bars}
+\end{figure}
+
+PubMedBERT ranked and recovered the required clinical evidence somewhat better: context precision and recall each rose by a quarter in relative terms. The generation metrics moved the other way. In this protocol a response that declines to answer contains few verifiable claims, and it is scored poorly by both claim-based faithfulness and answer relevancy. The evaluation logs show that the PubMedBERT configuration produced more ``insufficient information'' responses (refusal rate: \textbf{50\% for PubMedBERT vs.\ 20\% for MiniLM}), so its lower faithfulness and relevancy should be read as more abstention, not as more hallucination. Whether abstention is desirable depends on the clinical risk model. We regard an explicit refusal as safer than a fabricated patient fact, but the high abstention rate also shows that the retrieved context was often inadequate. Absolute faithfulness is low in both configurations, which means most answers were either refusals or contained claims not entailed by the retrieved chunks; we did not separate these two cases.
+
+PubMedBERT runs were faster end to end by 3.05\,s. Because PubMedBERT is the heavier encoder, this difference is unlikely to come from embedding or search; it more probably reflects generation time (shorter abstaining responses) and variable load on the hosted LLM API. We did not time the stages separately, so we draw no conclusion about encoder cost from this figure.
+
+\subsection{Why the Gains Were Modest}
+We offer three hypotheses, which we have not yet tested. First, PubMedBERT is a masked-language-model encoder whose mean-pooled vectors were not trained for sentence similarity \cite{sbert,medcpt}; vocabulary coverage helps tokenization but does not by itself produce a good retrieval space. Second, many questions are patient-specific and hinge on identifiers and numeric values (for example a patient identifier such as P1001). Dense embeddings represent such strings weakly, which caps recall for both encoders; exact lexical matching \cite{bm25} handles them directly. Third, 500-character chunks of narrative records may separate a patient identifier from the facts attached to it. Together these point toward hybrid BM25-plus-dense retrieval, a retrieval-tuned biomedical encoder, and identifier-aware chunking as the next steps.
+
+\subsection{Security Verification}
+
+\textbf{Audit chain.} Each API interaction was appended to the audit chain. Recomputing the SHA-256 hashes over all stored blocks reproduced every stored hash across 500 simulated interactions. When the event data of one stored block was deliberately modified, recomputation failed at that block, confirming that the chain exposes modification.
+
+\textbf{Access control and evidence digests.} Functional tests of the role/action matrix of Table~I and of evidence verification: all \textbf{30 role/action combinations} (evaluating all 5 roles across 6 permissions) were tested, and \textbf{every unauthorized attempt was strictly denied with HTTP 403 Forbidden}. For evidence verification, \textbf{928 baseline evidence records} were registered; \textbf{25 records} had a clinical value deliberately modified, and 100\% of the modified records were accurately reported as \textbf{``Potential Tampering Detected''}, while all unmodified records were reported as \textbf{``Integrity Verified''}.
+
+\subsection{Threats to Validity and Limitations}
+The evaluation set is small and was run once, so we report no confidence intervals and make no claim of statistical significance for differences as small as 0.025; the results show direction, not precise effect size. Two of the four metrics are model-assisted and depend on the evaluator. The data are a de-identified public cardiovascular dataset rendered as narratives, not real hospital records, and no clinician judged answer quality. Retrieval in the current system uses an in-memory index and a single embedding model per run. Generation depends on a hosted LLM API; in a real deployment, sending retrieved patient context to an external service raises privacy and regulatory questions that the system does not resolve, and the integrity and access mechanisms do not by themselves ensure regulatory compliance. Finally, the audit chain is single-node and hash verification shows change, not intent or medical correctness (Section~\ref{sec:integrity}).
+
+\section{Conclusion and Future Work}
+RAGChainMed combines retrieval-grounded answering with role-based access control, evidence tampering detection and a hash-chained audit log, giving a cardiovascular decision-support assistant whose answers can be traced to retrieved evidence and whose use leaves a tamper-evident record. A controlled comparison showed that the biomedical encoder PubMedBERT modestly improved retrieval (precision 0.100 to 0.125, recall 0.160 to 0.200) but did not improve end-to-end faithfulness or relevancy, as it coincided with more refusals. Domain-specific pre-training is therefore not a substitute for retrieval-oriented training and lexical matching on identifier-heavy clinical queries.
+
+Future work includes hybrid BM25-plus-dense retrieval with re-ranking; retrieval-tuned biomedical encoders such as MedCPT \cite{medcpt}; larger evaluation sets with confidence intervals and clinician review; a managed vector database for hospital-scale corpora; a permissioned multi-institution ledger \cite{fabric} with externally anchored hashes and tamper-resistant baseline storage; multi-factor authentication for the access layer; and live EHR synchronization through HL7 FHIR.
+
+\begin{thebibliography}{00}
+\bibitem{singhal} K. Singhal, S. Azizi, T. Tu, et al., ``Large language models encode clinical knowledge,'' \emph{Nature}, vol. 620, pp. 172--180, Aug. 2023.
+\bibitem{ji} Z. Ji, N. Lee, R. Frieske, et al., ``Survey of hallucination in natural language generation,'' \emph{ACM Comput. Surv.}, vol. 55, no. 12, Art. 248, 2023.
+\bibitem{lewis} P. Lewis, E. Perez, A. Piktus, et al., ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Proc. NeurIPS}, vol. 33, 2020, pp. 9459--9474.
+\bibitem{xiong} G. Xiong, Q. Jin, Z. Lu, and A. Zhang, ``Benchmarking retrieval-augmented generation for medicine,'' in \emph{Findings of the Assoc. Comput. Linguistics: ACL 2024}, 2024.
+\bibitem{zakka} C. Zakka, R. Shad, A. Chaurasia, et al., ``Almanac: Retrieval-augmented language models for clinical medicine,'' \emph{NEJM AI}, vol. 1, no. 2, 2024.
+\bibitem{hu} Y. Hu, W. Xuan, Q. Zhou, Z. Li, Y. Li, J. Hu, and F. Fang, ``A self-correcting agentic graph RAG for clinical decision support in hepatology,'' \emph{Front. Med.}, vol. 12, Art. 1716327, 2025.
+\bibitem{azaria} A. Azaria, A. Ekblaw, T. Vieira, and A. Lippman, ``MedRec: Using blockchain for medical data access and permission management,'' in \emph{Proc. 2nd Int. Conf. Open and Big Data (OBD)}, Vienna, Austria, 2016, pp. 25--30.
+\bibitem{shen} B. Shen, J. Guo, and Y. Yang, ``MedChain: Efficient healthcare data sharing via blockchain,'' \emph{Appl. Sci.}, vol. 9, no. 6, Art. 1207, 2019.
+\bibitem{gu} Y. Gu, R. Tinn, H. Cheng, et al., ``Domain-specific language model pretraining for biomedical natural language processing,'' \emph{ACM Trans. Comput. Healthcare}, vol. 3, no. 1, Art. 2, Oct. 2021.
+\bibitem{minilm} W. Wang, F. Wei, L. Dong, H. Bao, N. Yang, and M. Zhou, ``MiniLM: Deep self-attention distillation for task-agnostic compression of pre-trained transformers,'' in \emph{Proc. NeurIPS}, vol. 33, 2020, pp. 5776--5788.
+\bibitem{sbert} N. Reimers and I. Gurevych, ``Sentence-BERT: Sentence embeddings using Siamese BERT-networks,'' in \emph{Proc. EMNLP-IJCNLP}, Hong Kong, China, 2019, pp. 3982--3992.
+\bibitem{gao} Y. Gao, Y. Xiong, X. Gao, et al., ``Retrieval-augmented generation for large language models: A survey,'' arXiv:2312.10997, 2023.
+\bibitem{cao} L. Cao, Q. Chen, and Y. Guo, ``EHR-RAG: Bridging long-horizon structured electronic health records and large language models via enhanced retrieval-augmented generation,'' arXiv:2601.21340, 2026.
+\bibitem{factscore} S. Min, K. Krishna, X. Lyu, et al., ``FActScore: Fine-grained atomic evaluation of factual precision in long form text generation,'' in \emph{Proc. EMNLP}, 2023.
+\bibitem{medcpt} Q. Jin, W. Kim, Q. Chen, et al., ``MedCPT: Contrastive pre-trained transformers with large-scale PubMed search logs for zero-shot biomedical information retrieval,'' \emph{Bioinformatics}, vol. 39, no. 11, Art. btad651, 2023.
+\bibitem{dpr} V. Karpukhin, B. O\u{g}uz, S. Min, et al., ``Dense passage retrieval for open-domain question answering,'' in \emph{Proc. EMNLP}, 2020, pp. 6769--6781.
+\bibitem{bm25} S. Robertson and H. Zaragoza, ``The probabilistic relevance framework: BM25 and beyond,'' \emph{Found. Trends Inf. Retr.}, vol. 3, no. 4, pp. 333--389, 2009.
+\bibitem{fabric} E. Androulaki, A. Barger, V. Bortnikov, et al., ``Hyperledger Fabric: A distributed operating system for permissioned blockchains,'' in \emph{Proc. 13th EuroSys Conf.}, Porto, Portugal, 2018, Art. 30.
+\bibitem{haber} S. Haber and W. S. Stornetta, ``How to time-stamp a digital document,'' \emph{J. Cryptology}, vol. 3, no. 2, pp. 99--111, 1991.
+\bibitem{schneier} B. Schneier and J. Kelsey, ``Secure audit logs to support computer forensics,'' \emph{ACM Trans. Inf. Syst. Secur.}, vol. 2, no. 2, pp. 159--176, 1999.
+\bibitem{faiss} J. Johnson, M. Douze, and H. J\'egou, ``Billion-scale similarity search with GPUs,'' \emph{IEEE Trans. Big Data}, vol. 7, no. 3, pp. 535--547, 2021.
+\bibitem{llama3} A. Grattafiori, A. Dubey, A. Jauhri, et al., ``The Llama 3 herd of models,'' arXiv:2407.21783, 2024.
+\bibitem{rbac} R. S. Sandhu, E. J. Coyne, H. L. Feinstein, and C. E. Youman, ``Role-based access control models,'' \emph{IEEE Computer}, vol. 29, no. 2, pp. 38--47, Feb. 1996.
+\bibitem{fips} National Institute of Standards and Technology, ``Secure Hash Standard (SHS),'' FIPS PUB 180-4, Aug. 2015.
+\bibitem{detrano} R. Detrano, A. Janosi, W. Steinbrunn, et al., ``International application of a new probability algorithm for the diagnosis of coronary artery disease,'' \emph{Am. J. Cardiol.}, vol. 64, no. 5, pp. 304--310, 1989.
+\bibitem{uci} D. Dua and C. Graff, ``UCI machine learning repository,'' Univ. California, Irvine, 2019.
+\bibitem{ragas} S. Es, J. James, L. Espinosa-Anke, and S. Schockaert, ``RAGAs: Automated evaluation of retrieval augmented generation,'' in \emph{Proc. EACL: System Demonstrations}, 2024, pp. 150--158.
+\end{thebibliography}
+
+\end{document}
