@@ -1,0 +1,127 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{singhal2023large}
+\citation{ji2023survey}
+\citation{lewis2020retrieval}
+\citation{xiong2024benchmarking,zakka2024almanac}
+\citation{hu2025self}
+\citation{azaria2016medrec,shen2019medchain}
+\citation{wang2020minilm,reimers2019sentence}
+\citation{gu2021domain}
+\citation{es2024ragas}
+\citation{lewis2020retrieval}
+\citation{gao2023retrieval}
+\citation{xiong2024benchmarking}
+\citation{zakka2024almanac}
+\citation{hu2025self}
+\citation{cao2026ehr}
+\citation{min2023factscore}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {II}Related Work and Research Gap}{1}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-A}}Medical Retrieval-Augmented Generation}{1}{subsection.2.1}\protected@file@percent }
+\citation{reimers2019sentence}
+\citation{wang2020minilm}
+\citation{gu2021domain}
+\citation{jin2023medcpt}
+\citation{karpukhin2020dense}
+\citation{robertson2009probabilistic}
+\citation{azaria2016medrec}
+\citation{shen2019medchain}
+\citation{androulaki2018hyperledger}
+\citation{haber1991time}
+\citation{schneier1999secure}
+\citation{nist2015fips}
+\citation{zakka2024almanac}
+\citation{xiong2024benchmarking}
+\citation{hu2025self}
+\citation{cao2026ehr}
+\citation{azaria2016medrec}
+\citation{shen2019medchain}
+\citation{detrano1989international,dua2019uci}
+\citation{wang2020minilm}
+\citation{johnson2021billion}
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Comparison with Representative Prior Systems}}{2}{table.1}\protected@file@percent }
+\newlabel{tab:gap}{{I}{2}{Comparison with Representative Prior Systems}{table.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-B}}Biomedical Dense Retrieval and Lexical Limits}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-C}}Health Data Auditability and Integrity}{2}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-D}}Research Gap Synthesis}{2}{subsection.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {III}Proposed Methodology}{2}{section.3}\protected@file@percent }
+\newlabel{sec:methodology}{{III}{2}{Proposed Methodology}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}System Architecture}{2}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Clinical Data Processing and Narrative Synthesis}{2}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Embedding Generation and FAISS Retrieval}{2}{subsection.3.3}\protected@file@percent }
+\newlabel{eq:embed}{{1}{2}{Embedding Generation and FAISS Retrieval}{equation.1}{}}
+\newlabel{eq:l2cos}{{2}{2}{Embedding Generation and FAISS Retrieval}{equation.2}{}}
+\newlabel{eq:rerank}{{3}{2}{Embedding Generation and FAISS Retrieval}{equation.3}{}}
+\citation{sandhu1996role}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Verified RAGChainMed system architecture. Offline ingestion synthesizes 928 atomic documents into FAISS and registers SHA-256 baselines. Online queries pass FastAPI RBAC checks and route either to deterministic structured analytics (\texttt  {bypass=False}) or to clinical filtering, dense retrieval ($K_p=75 \rightarrow K=5$), and abstention-guarded LLM generation, committing digests to a single-node hash-chained audit ledger.}}{3}{figure.1}\protected@file@percent }
+\newlabel{fig:arch}{{1}{3}{Verified RAGChainMed system architecture. Offline ingestion synthesizes 928 atomic documents into FAISS and registers SHA-256 baselines. Online queries pass FastAPI RBAC checks and route either to deterministic structured analytics (\texttt {bypass=False}) or to clinical filtering, dense retrieval ($K_p=75 \rightarrow K=5$), and abstention-guarded LLM generation, committing digests to a single-node hash-chained audit ledger}{figure.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-D}}Dual-Path Query Routing and Grounded Generation}{3}{subsection.3.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Implemented RBAC Accounts and Permissions}}{3}{table.2}\protected@file@percent }
+\newlabel{tab:rbac}{{II}{3}{Implemented RBAC Accounts and Permissions}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-E}}Role-Based Access Control (RBAC)}{3}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-F}}Cryptographic Evidence Integrity and Hash-Chained Ledger}{3}{subsection.3.6}\protected@file@percent }
+\newlabel{sec:integrity}{{\mbox  {III-F}}{3}{Cryptographic Evidence Integrity and Hash-Chained Ledger}{subsection.3.6}{}}
+\citation{es2024ragas}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Cryptographic trust workflow: (a) deterministic canonicalization preceding SHA-256 baseline comparison for tamper detection, and (b) single-node hash-chained audit ledger storing event metadata and SHA-256 digests without raw patient text.}}{4}{figure.2}\protected@file@percent }
+\newlabel{fig:integrity}{{2}{4}{Cryptographic trust workflow: (a) deterministic canonicalization preceding SHA-256 baseline comparison for tamper detection, and (b) single-node hash-chained audit ledger storing event metadata and SHA-256 digests without raw patient text}{figure.2}{}}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {1}{\ignorespaces Canonical Evidence Registration and Verification}}{4}{algorithm.1}\protected@file@percent }
+\newlabel{alg:evid}{{1}{4}{Cryptographic Evidence Integrity and Hash-Chained Ledger}{algorithm.1}{}}
+\newlabel{eq:blockhash}{{4}{4}{Cryptographic Evidence Integrity and Hash-Chained Ledger}{equation.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup and Metrics}{4}{section.4}\protected@file@percent }
+\newlabel{sec:eval}{{IV}{4}{Experimental Setup and Metrics}{section.4}{}}
+\newlabel{eq:cp}{{5}{4}{Experimental Setup and Metrics}{equation.5}{}}
+\newlabel{eq:cr}{{6}{4}{Experimental Setup and Metrics}{equation.6}{}}
+\newlabel{eq:ar}{{7}{4}{Experimental Setup and Metrics}{equation.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {V}Results and Discussion}{4}{section.5}\protected@file@percent }
+\newlabel{sec:results}{{V}{4}{Results and Discussion}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Controlled Encoder Comparison ($N=10, K=5$)}{4}{subsection.5.1}\protected@file@percent }
+\citation{androulaki2018hyperledger}
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Controlled RAGAS Comparison ($N=10$, $K=5$, Structured Bypassed)}}{5}{table.3}\protected@file@percent }
+\newlabel{tab:ragas}{{III}{5}{Controlled RAGAS Comparison ($N=10$, $K=5$, Structured Bypassed)}{table.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Controlled benchmark across 10 clinical queries ($K=5$). \texttt  {S-PubMedBert-MS-MARCO} improves retrieval precision, recall, and mean latency, while triggering more safe abstentions (50\% vs.\ 20\%) that lower RAGAS generation scores.}}{5}{figure.3}\protected@file@percent }
+\newlabel{fig:bench}{{3}{5}{Controlled benchmark across 10 clinical queries ($K=5$). \texttt {S-PubMedBert-MS-MARCO} improves retrieval precision, recall, and mean latency, while triggering more safe abstentions (50\% vs.\ 20\%) that lower RAGAS generation scores}{figure.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Why Dense Retrieval Struggled on Identifier and Cohort Queries}{5}{subsection.5.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Per-Category Breakdown for S-PubMedBert-MS-MARCO ($N=10$)}}{5}{table.4}\protected@file@percent }
+\newlabel{tab:categories}{{IV}{5}{Per-Category Breakdown for S-PubMedBert-MS-MARCO ($N=10$)}{table.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Observed Cryptographic and RBAC Verification Results}}{5}{table.5}\protected@file@percent }
+\newlabel{tab:security}{{V}{5}{Observed Cryptographic and RBAC Verification Results}{table.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Security, Integrity, and Audit Ledger Verification}{5}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Limitations and Threats to Validity}{5}{section.6}\protected@file@percent }
+\newlabel{sec:limitations}{{VI}{5}{Limitations and Threats to Validity}{section.6}{}}
+\citation{robertson2009probabilistic}
+\citation{jin2023medcpt}
+\citation{androulaki2018hyperledger}
+\bibstyle{IEEEtran}
+\bibdata{references}
+\bibcite{singhal2023large}{1}
+\bibcite{ji2023survey}{2}
+\bibcite{lewis2020retrieval}{3}
+\bibcite{xiong2024benchmarking}{4}
+\bibcite{zakka2024almanac}{5}
+\bibcite{hu2025self}{6}
+\bibcite{azaria2016medrec}{7}
+\bibcite{shen2019medchain}{8}
+\bibcite{wang2020minilm}{9}
+\bibcite{reimers2019sentence}{10}
+\bibcite{gu2021domain}{11}
+\bibcite{es2024ragas}{12}
+\bibcite{gao2023retrieval}{13}
+\bibcite{cao2026ehr}{14}
+\bibcite{min2023factscore}{15}
+\bibcite{jin2023medcpt}{16}
+\bibcite{karpukhin2020dense}{17}
+\bibcite{robertson2009probabilistic}{18}
+\bibcite{androulaki2018hyperledger}{19}
+\bibcite{haber1991time}{20}
+\bibcite{schneier1999secure}{21}
+\bibcite{nist2015fips}{22}
+\bibcite{detrano1989international}{23}
+\bibcite{dua2019uci}{24}
+\bibcite{johnson2021billion}{25}
+\bibcite{sandhu1996role}{26}
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Conclusion and Future Work}{6}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{6}{section*.1}\protected@file@percent }
+\gdef \@abspage@last{6}
